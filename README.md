@@ -1,5 +1,29 @@
 # Agente concierge
 
+[![CI](https://github.com/evertonresende/agente-concierge/actions/workflows/ci.yml/badge.svg)](https://github.com/evertonresende/agente-concierge/actions/workflows/ci.yml)
+
+Agente stateful multi-turno sem framework sobre **Cloudflare Workers** e **Durable Objects SQLite** para atendimento de locação de temporada: laço próprio de ferramentas, cálculo determinístico em centavos inteiros, Prompt Caching (`cache_control: { type: "ephemeral" }`), fallback cross-provider e conferência de saída por código.
+
+| Indicador (medido no repo) | Valor | Origem |
+|---|---|---|
+| Custo por conversa | **US$ 0,0026** (entrega) · US$ 0,0027–0,0029 (pós-entrega) | `README.md` (seções de custo e pós-entrega) |
+| Evals na entrega (`dev` / reservado) | **99,4%** (310/312) / **91,7%** (110/120) | `evals/` + relatório da entrega (`14/11`) |
+| Evals pós-entrega (`dev`, catálogo próprio) | **111/112** | `evals/relatorios/2026-11-20-dev-*` |
+| Prompt Caching (Anthropic) | `cache_control: { type: "ephemeral" }` no prefixo estático | `src/modelo.ts`, `DECISOES.md` (P52) |
+| Suite automatizada (CI offline) | **1.702 testes** Vitest (70 arquivos, Miniflare) | `.github/workflows/ci.yml` (`npm test`) |
+
+```mermaid
+flowchart LR
+  H["Hóspede (POST /chat)"] --> W["Cloudflare Worker (validação + teto)"]
+  W --> DO["Durable Object / session_id (fila + SQLite)"]
+  DO --> L["Laço próprio (prefixo cache_control + estado)"]
+  L --> GW["AI Gateway (Anthropic + fallback Workers AI)"]
+  L --> CAT["Catálogo + Preço em centavos (código)"]
+  L --> CONF["Conferência determinística de saída"]
+  CONF --> H
+  DO -- "confirmação em turno separado" --> WH["Webhook de leads (idempotente)"]
+```
+
 ## Depois da entrega
 
 Rodada de 20/11/2026, na branch `pos-entrega`. O estado entregue em 14/11 está na tag
