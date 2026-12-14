@@ -110,6 +110,9 @@ function situacao(estado: EstadoLead, houveHandoff: boolean, alertas: string[]):
   return [...linhas, ...alertas].join("\n");
 }
 
+/** Tamanho do prefixo estático (`INSTRUCOES`) para delimitar o bloco de Prompt Caching sem duplicar o texto. */
+export const TAMANHO_PREFIXO_FIXO = INSTRUCOES.length;
+
 /**
  * Instruções fixas primeiro (prefixo estável), situação da sessão no fim. `alertas` são
  * avisos que o código tirou da mensagem do turno.

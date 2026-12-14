@@ -9,7 +9,7 @@ import { type Argumentos, type Contexto, FERRAMENTAS, type Resultado } from "./f
 import { respostaASimAposRegistro } from "./ferramentas/lead";
 import { NOME_DO_HANDOFF, pedeExcecaoDepoisDaRegra, sugereNegociacao } from "./ferramentas/handoff";
 import { contarHospedes, grupoCotado } from "./ferramentas/pedido";
-import { citaInstrucoes, montarPrompt } from "./prompt";
+import { citaInstrucoes, montarPrompt, TAMANHO_PREFIXO_FIXO } from "./prompt";
 
 export interface EntradaDoTurno {
   mensagem: string;
@@ -689,6 +689,7 @@ export async function rodarTurno(entrada: EntradaDoTurno): Promise<SaidaDoTurno>
   const sistema: Mensagem = {
     role: "system",
     content: montarPrompt(entrada.contexto.cofre.ler(), entrada.houveHandoff, alertasDoTurno(entrada.mensagem, idioma)),
+    prefixoFixo: TAMANHO_PREFIXO_FIXO,
   };
   const contexto: Contexto = { ...entrada.contexto, historico: entrada.historico, idioma };
   const textos = TEXTOS[idioma];

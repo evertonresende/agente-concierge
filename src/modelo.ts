@@ -11,7 +11,8 @@ export interface ChamadaDeFerramenta {
 }
 
 export type Mensagem =
-  | { role: "system" | "user"; content: string }
+  | { role: "system"; content: string; prefixoFixo?: number }
+  | { role: "user"; content: string }
   | { role: "assistant"; content: string; tool_calls?: ChamadaDeFerramenta[] }
   | { role: "tool"; tool_call_id: string; content: string };
 
@@ -126,13 +127,63 @@ function argumentosComoObjeto(texto: string): Record<string, unknown> {
 const ESFORCOS = new Set(["low", "medium", "high", "xhigh", "max"]);
 export const esforcoValido = (esforco?: string) => (esforco && ESFORCOS.has(esforco) ? esforco : "medium");
 
+type MensagemDeSistema = Extract<Mensagem, { role: "system" }>;
+
+const MAX_BREAKPOINTS_CACHE = 4;
+
+const prefixoValido = (m: MensagemDeSistema): m is MensagemDeSistema & { prefixoFixo: number } =>
+  typeof m.prefixoFixo === "number"
+  && Number.isInteger(m.prefixoFixo)
+  && m.prefixoFixo > 0
+  && m.prefixoFixo <= m.content.length
+  && m.content.slice(0, m.prefixoFixo).trim().length > 0;
+
+/**
+ * Monta o campo `system` da API Messages. Quando há `prefixoFixo` válido, separa o
+ * prefixo estático com `cache_control: { type: "ephemeral" }` (até 4 breakpoints, teto
+ * da API) do estado dinâmico da sessão (na hierarquia Anthropic `tools -> system ->
+ * messages`, o breakpoint no bloco estático cobre tools + instruções fixas). Sem
+ * `prefixoFixo` válido, mantém string simples.
+ */
+function sistemaParaAnthropic(iniciais: MensagemDeSistema[]): string | Bloco[] | undefined {
+  if (iniciais.length === 0) return undefined;
+  if (!iniciais.some(prefixoValido)) {
+    const unido = iniciais.map((m) => m.content).join("\n\n");
+    return unido || undefined;
+  }
+  const blocos: Bloco[] = [];
+  let breakpoints = 0;
+  for (const m of iniciais) {
+    if (prefixoValido(m)) {
+      const comCache = breakpoints < MAX_BREAKPOINTS_CACHE;
+      if (comCache) breakpoints++;
+      blocos.push({
+        type: "text",
+        text: m.content.slice(0, m.prefixoFixo),
+        ...(comCache ? { cache_control: { type: "ephemeral" } } : {}),
+      });
+      const dinamico = m.content.slice(m.prefixoFixo).trimStart();
+      if (dinamico.length > 0) blocos.push({ type: "text", text: dinamico });
+    } else if (m.content.trim().length > 0) {
+      blocos.push({ type: "text", text: m.content });
+    }
+  }
+  return blocos.length > 0 ? blocos : undefined;
+}
+
+/** Remove campos internos (como `prefixoFixo`) antes de enviar a provedores chat completions. */
+function mensagensChatCompletions(mensagens: Mensagem[]): Mensagem[] {
+  return mensagens.map((m) => (m.role === "system" && "prefixoFixo" in m ? { role: "system", content: m.content } : m));
+}
+
 export function pedidoAnthropic(mensagens: Mensagem[], ferramentas: DefinicaoDeFerramenta[], esforco?: string): Record<string, unknown> {
   // Só o system do começo vai no campo system. Um system no meio da conversa (a conferência
   // do loop, depois de um rascunho do assistente) vira texto do usuário: deixado no campo
   // system, o pedido terminaria no rascunho, e a API recusa (erro 7003, "does not support
   // assistant message prefill", medido no log do gateway).
   const inicio = mensagens.findIndex((m) => m.role !== "system");
-  const sistema = mensagens.slice(0, inicio < 0 ? mensagens.length : inicio).map((m) => m.content).join("\n\n");
+  const iniciais = (inicio < 0 ? mensagens : mensagens.slice(0, inicio)).filter((m): m is MensagemDeSistema => m.role === "system");
+  const sistema = sistemaParaAnthropic(iniciais);
   // A API recusa id fora de [a-zA-Z0-9_-] (erro 7003, medido): o reserva pode devolver
   // outro formato. Cada id também sai único no pedido, e o resultado segue o seu id; um id
   // repetido na mesma resposta (histórico já gravado) vira uma fila, consumida na ordem.
@@ -354,7 +405,7 @@ export function criarModelo(ai: Ai, modelo: string | undefined, opcoes: OpcoesDo
     try {
       const entrada = ehAnthropic(id)
         ? pedidoAnthropic(mensagens, ferramentas, opcoes.esforco)
-        : { messages: mensagens, tools: ferramentas, ...parametros(id) };
+        : { messages: mensagensChatCompletions(mensagens), tools: ferramentas, ...parametros(id) };
       const bruto = await executar.call(ai, id, entrada, opcoes.gateway ? { gateway: { id: opcoes.gateway } } : undefined);
       return ehAnthropic(id) ? lerRespostaAnthropic(bruto) : normalizarResposta(bruto);
     } catch (erro) {
