@@ -117,7 +117,7 @@ Agente de chat para quem quer se hospedar em imóveis de temporada. Ele faz quat
 
 Os requisitos estão em [`docs/CONTRATO.md`](docs/CONTRATO.md).
 
-**URL pública:** https://concierge.evertonresende.com
+**URL pública:** `https://concierge.evertonresende.com` *(ambiente de produção desligado em 20/11/2026 — ver seção "Depois da entrega")*
 
 **Lista real de leads:** o único lead anterior à avaliação é o de teste de 14/11 às 07h26
 ("Teste Everton Resende"), autorizado pelo Éverton (X36); não é lead indevido. Detalhes na
